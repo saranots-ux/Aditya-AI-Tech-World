@@ -6,6 +6,8 @@ import {
   SITE_CONFIG,
 } from '../config/siteConfig';
 import { REFERRAL_SERVICE_OPTIONS } from '../data/content';
+import { KineticLine } from './KineticText';
+import { handleSpotlightMove, ScrollReveal } from './MotionPrimitives';
 
 interface ReferralFormState {
   refName: string;
@@ -150,35 +152,42 @@ export function ReferralSection() {
   };
 
   return (
-    <section id="refer" className="border-b border-slate-200 bg-white py-20 lg:py-24">
+    <section id="refer" className="ambient-white-mesh border-b border-slate-200/80 py-20 lg:py-24">
       <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
         {/* Partner Banner + Commission Estimator */}
-        <div className="grid grid-cols-1 gap-8 rounded-2xl bg-navy-950 p-8 text-white lg:grid-cols-12 lg:items-center sm:p-10">
-          <div className="lg:col-span-7">
-            <div className="flex items-center gap-2 text-[12.5px] font-medium text-amber-400">
-              <Handshake className="h-4 w-4" aria-hidden="true" />
-              <span>Partner Program</span>
+        <ScrollReveal>
+          <div
+            onPointerMove={handleSpotlightMove}
+            className="bento-card bento-card-dark glass-dark-solid grid grid-cols-1 gap-8 rounded-2xl border p-8 text-white lg:grid-cols-12 lg:items-center sm:p-10"
+          >
+            <div className="lg:col-span-7">
+              <div className="flex items-center gap-2 text-[12.5px] font-medium text-amber-400">
+                <Handshake className="h-4 w-4" aria-hidden="true" />
+                <span>Partner Program</span>
+              </div>
+              <h2 className="mt-2 font-display text-[clamp(2rem,3.5vw,2.85rem)] font-bold leading-[1.08] tracking-[-0.03em] text-white">
+                <KineticLine>Refer &amp; earn</KineticLine>{' '}
+                <KineticLine delayMs={90} className="text-amber-400">
+                  {SITE_CONFIG.commissionRate}% commission.
+                </KineticLine>
+              </h2>
+              <p className="mt-3 max-w-xl text-[15px] leading-[1.65] text-slate-300">
+                Introduce a business to {SITE_CONFIG.companyName} or {SITE_CONFIG.aiDivisionName} and
+                earn {SITE_CONFIG.commissionRate}% on eligible completed service purchases. Register
+                your referral below and share the summary directly with our partner desk.
+              </p>
+              <a
+                href="#refForm"
+                className="btn-tactile mt-6 inline-flex items-center justify-center rounded-lg bg-amber-accent px-5 py-3 text-[14px] font-semibold text-white whitespace-nowrap shadow-[0_8px_22px_-8px_rgba(224,122,22,0.55)] hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                Register a Referral
+              </a>
             </div>
-            <h2 className="mt-2 font-display text-[clamp(2rem,3.5vw,2.85rem)] font-bold leading-[1.08] tracking-[-0.03em] text-white">
-              Refer &amp; earn {SITE_CONFIG.commissionRate}% commission.
-            </h2>
-            <p className="mt-3 max-w-xl text-[15px] leading-[1.65] text-slate-300">
-              Introduce a business to {SITE_CONFIG.companyName} or {SITE_CONFIG.aiDivisionName} and
-              earn {SITE_CONFIG.commissionRate}% on eligible completed service purchases. Register
-              your referral below and share the summary directly with our partner desk.
-            </p>
-            <a
-              href="#refForm"
-              className="mt-6 inline-flex items-center justify-center rounded-lg bg-amber-accent px-5 py-3 text-[14px] font-semibold text-white whitespace-nowrap transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            >
-              Register a Referral
-            </a>
-          </div>
 
-          <div className="rounded-xl border border-white/10 bg-navy-900 p-6 lg:col-span-5">
-            <p className="text-[12px] font-medium text-slate-400">
-              Illustrative Commission Estimator
-            </p>
+            <div className="rounded-xl border border-white/12 bg-white/[0.06] p-6 backdrop-blur-md lg:col-span-5">
+              <p className="text-[12px] font-medium text-slate-300">
+                Illustrative Commission Estimator
+              </p>
             <div className="mt-4 flex flex-wrap gap-2">
               {ESTIMATE_PRESETS.map((amount) => {
                 const active = estimateValue === amount;
@@ -209,14 +218,16 @@ export function ReferralSection() {
               Based on {SITE_CONFIG.commissionRate}% of eligible pre-GST service value upon receipt
               of full payment.
             </p>
+            </div>
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* Referral Registration Form */}
-        <div
-          id="refForm"
-          className="mx-auto mt-10 max-w-4xl rounded-2xl border border-slate-200 bg-slate-50/60 p-6 sm:p-10"
-        >
+        <ScrollReveal delayMs={80}>
+          <div
+            id="refForm"
+            className="glass-surface mx-auto mt-10 max-w-4xl rounded-2xl border p-6 sm:p-10"
+          >
           <h3 className="font-display text-[22px] font-bold tracking-[-0.02em] text-navy-950">
             Referral Partner Registration
           </h3>
@@ -431,7 +442,7 @@ export function ReferralSection() {
 
               <button
                 type="submit"
-                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-6 py-3.5 text-[14px] font-semibold text-white transition-colors hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 cursor-pointer"
+                className="btn-tactile mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-6 py-3.5 text-[14px] font-semibold text-white shadow-[0_8px_22px_-8px_rgba(4,120,87,0.45)] hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 cursor-pointer"
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
                 Submit Referral &amp; Prepare WhatsApp Summary
@@ -445,7 +456,8 @@ export function ReferralSection() {
               </p>
             </form>
           )}
-        </div>
+          </div>
+        </ScrollReveal>
       </div>
     </section>
   );

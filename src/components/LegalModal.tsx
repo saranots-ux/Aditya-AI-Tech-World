@@ -33,7 +33,7 @@ export function LegalModal({ doc, onClose }: LegalModalProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
+      <div className="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/80 bg-white/90 p-6 shadow-[0_28px_70px_-20px_rgba(6,18,36,0.45)] backdrop-blur-xl sm:p-8">
         <button
           type="button"
           aria-label="Close document"

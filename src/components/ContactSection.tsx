@@ -2,6 +2,7 @@ import { Check, Mail, MapPin, MessageSquare } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { isWhatsAppConfigured, SITE_CONFIG } from '../config/siteConfig';
 import { REFERRAL_SERVICE_OPTIONS } from '../data/content';
+import { ScrollReveal } from './MotionPrimitives';
 
 interface ContactFormState {
   name: string;
@@ -68,9 +69,9 @@ export function ContactSection() {
   };
 
   return (
-    <section id="contact" className="bg-slate-50 py-20 lg:py-24">
+    <section id="contact" className="ambient-light-mesh py-20 lg:py-24">
       <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
-        <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
+        <ScrollReveal className="grid grid-cols-1 gap-12 lg:grid-cols-12">
           {/* Contact Details */}
           <div className="lg:col-span-5">
             <p className="text-[13px] font-semibold text-cobalt-600">Contact Us</p>
@@ -126,7 +127,7 @@ export function ContactSection() {
 
           {/* Project Enquiry Form */}
           <div className="lg:col-span-7">
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-9">
+            <div className="glass-surface rounded-2xl border p-6 sm:p-9">
               <h3 className="font-display text-[20px] font-bold tracking-[-0.015em] text-navy-950">
                 Project Enquiry
               </h3>
@@ -301,7 +302,7 @@ export function ContactSection() {
 
                   <button
                     type="submit"
-                    className="mt-6 w-full rounded-lg bg-cobalt-600 px-6 py-3.5 text-[14px] font-semibold text-white transition-colors hover:bg-cobalt-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt-600 focus-visible:ring-offset-2 cursor-pointer"
+                    className="btn-tactile mt-6 w-full rounded-lg bg-cobalt-600 px-6 py-3.5 text-[14px] font-semibold text-white shadow-[0_8px_22px_-8px_rgba(21,94,239,0.5)] hover:bg-cobalt-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt-600 focus-visible:ring-offset-2 cursor-pointer"
                   >
                     Submit Project Enquiry
                   </button>
@@ -309,7 +310,7 @@ export function ContactSection() {
               )}
             </div>
           </div>
-        </div>
+        </ScrollReveal>
       </div>
     </section>
   );
