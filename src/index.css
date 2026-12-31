@@ -242,3 +242,26 @@
   transform: translate3d(0, 0, 0);
 }
 
+/* Hero Slider Autoplay Progress Fill (compositor-only scaleX) */
+@keyframes hero-progress-fill {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.hero-progress-bar {
+  transform-origin: left center;
+  animation-name: hero-progress-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
+.hero-progress-bar.is-paused {
+  animation-play-state: paused;
+}
+
+

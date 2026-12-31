@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 interface Hero3DSceneProps {
+  activeSlideIndex: number;
+  accentHex: string;
+  secondaryHex: string;
   className?: string;
 }
 
@@ -19,15 +22,51 @@ function detectSoftwareGl(gl: WebGLRenderingContext | WebGL2RenderingContext): b
   }
 }
 
-export function Hero3DScene({ className = '' }: Hero3DSceneProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
+/**
+ * Generates a soft procedural radial glow texture on an offscreen canvas (zero external assets).
+ */
+function createGlowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    grad.addColorStop(0.24, 'rgba(220, 240, 255, 0.72)');
+    grad.addColorStop(0.55, 'rgba(96, 165, 250, 0.18)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Pre-allocated math helpers outside render loop to eliminate GC churn
+const _targetPrimary = new THREE.Color();
+const _targetSecondary = new THREE.Color();
+const _dummy = new THREE.Object3D();
+
+export function Hero3DScene({
+  activeSlideIndex,
+  accentHex,
+  secondaryHex,
+  className = '',
+}: Hero3DSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
-  const [fallback, setFallback] = useState(false);
+  const slideStateRef = useRef({ index: activeSlideIndex, accentHex, secondaryHex });
 
   useEffect(() => {
-    const container = containerRef.current;
+    slideStateRef.current = { index: activeSlideIndex, accentHex, secondaryHex };
+  }, [activeSlideIndex, accentHex, secondaryHex]);
+
+  useEffect(() => {
     const mount = mountRef.current;
-    if (!container || !mount) return;
+    if (!mount) return;
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -37,11 +76,7 @@ export function Hero3DScene({ className = '' }: Hero3DSceneProps) {
       const probeGl =
         (probeCanvas.getContext('webgl2') as WebGL2RenderingContext | null) ||
         (probeCanvas.getContext('webgl') as WebGLRenderingContext | null);
-
-      if (!probeGl) {
-        setFallback(true);
-        return;
-      }
+      if (!probeGl) return;
 
       const isSoftwareGl = detectSoftwareGl(probeGl);
       const loseExt = probeGl.getExtension('WEBGL_lose_context');
@@ -49,15 +84,14 @@ export function Hero3DScene({ className = '' }: Hero3DSceneProps) {
 
       renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
-        alpha: false,
+        alpha: true,
         powerPreference: 'high-performance',
       });
-
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.12;
-      renderer.setClearColor(0x061224, 1);
+      renderer.toneMappingExposure = 1.15;
+      renderer.setClearColor(0x000000, 0);
 
       const width = Math.max(mount.clientWidth, 1);
       const height = Math.max(mount.clientHeight, 1);
@@ -72,44 +106,33 @@ export function Hero3DScene({ className = '' }: Hero3DSceneProps) {
       }
       mount.appendChild(renderer.domElement);
 
-      // Scene & Atmospheric Depth
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x061224);
-      scene.fog = new THREE.FogExp2(0x061224, 0.055);
-
-      const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 60);
-      camera.position.set(0, 0.15, 6.2);
+      const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 80);
+      camera.position.set(0, 0.1, 8.6);
       camera.lookAt(0, 0, 0);
 
-      // Studio PBR reflections via RoomEnvironment on all devices
+      // Studio PBR reflections for crisp metallic micro-ring glints
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
       const roomEnv = new RoomEnvironment();
       const envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
       scene.environment = envRenderTarget.texture;
-      scene.environmentIntensity = 0.85;
+      scene.environmentIntensity = 0.7;
       roomEnv.dispose();
       pmremGenerator.dispose();
 
-      // Balanced Three-Point Warm/Cool Studio Lighting
-      const hemiLight = new THREE.HemisphereLight(0x9bc4ff, 0x0b172c, 0.95);
-      hemiLight.position.set(0, 8, 0);
-      scene.add(hemiLight);
-
-      const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.7);
-      keyLight.position.set(5.2, 6.0, 5.5);
+      // Subtle warm/cool lighting matching futuristic banner mood
+      scene.add(new THREE.HemisphereLight(0x93c5fd, 0x061224, 0.9));
+      const keyLight = new THREE.DirectionalLight(0xfff3dc, 2.2);
+      keyLight.position.set(6, 5, 6);
       scene.add(keyLight);
 
-      const rimLight = new THREE.DirectionalLight(0x2563eb, 2.0);
-      rimLight.position.set(-5.8, -2.5, -4.5);
+      const rimLight = new THREE.DirectionalLight(0x3b82f6, 1.8);
+      rimLight.position.set(-5, -2, -3);
       scene.add(rimLight);
 
-      const accentLight = new THREE.PointLight(0xe07a16, 2.1, 14, 2);
-      accentLight.position.set(3.2, -2.1, 3.4);
-      scene.add(accentLight);
-
-      // Track disposable assets
       const geometries: THREE.BufferGeometry[] = [];
       const materials: THREE.Material[] = [];
+      const textures: THREE.Texture[] = [];
 
       const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
         geometries.push(g);
@@ -120,293 +143,196 @@ export function Hero3DScene({ className = '' }: Hero3DSceneProps) {
         return m;
       };
 
-      // Root composite assembly (8 distinct engineered sub-parts)
-      const coreAssembly = new THREE.Group();
-      scene.add(coreAssembly);
+      const glowTex = createGlowTexture();
+      textures.push(glowTex);
 
-      // Subtle architectural base tilt
-      coreAssembly.rotation.set(0.28, -0.35, 0.08);
+      // Composite 3D Holographic Orbital Assembly anchored toward the right focal zone
+      const orbitalRig = new THREE.Group();
+      scene.add(orbitalRig);
 
-      // Shared PBR Materials with deliberate roughness & metalness contrast
-      const brushedTitaniumMat = trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0xcbd5e1,
-          metalness: 0.9,
-          roughness: 0.24,
+      const isWideLayout = width >= 960;
+      orbitalRig.position.set(isWideLayout ? 3.1 : 0.4, 0.05, -0.4);
+
+      const currentPrimary = new THREE.Color(slideStateRef.current.accentHex);
+      const currentSecondary = new THREE.Color(slideStateRef.current.secondaryHex);
+
+      // Part 1: Outer ultra-thin luminous holographic ring
+      const outerRingGeo = trackGeo(new THREE.TorusGeometry(3.25, 0.014, 12, 128));
+      const outerRingMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          color: currentPrimary.clone(),
+          transparent: true,
+          opacity: 0.42,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
         }),
       );
+      const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+      outerRing.rotation.set(Math.PI / 2.6, 0.25, 0.15);
+      orbitalRig.add(outerRing);
 
-      const anodizedCobaltMat = trackMat(
+      // Part 2: Mid brushed-titanium precision calibration ring
+      const midRingGeo = trackGeo(new THREE.TorusGeometry(2.68, 0.018, 16, 112));
+      const midRingMat = trackMat(
         new THREE.MeshStandardMaterial({
-          color: 0x1d4ed8,
-          metalness: 0.78,
-          roughness: 0.36,
-        }),
-      );
-
-      const matteGraphiteMat = trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x1e293b,
-          metalness: 0.12,
-          roughness: 0.78,
-        }),
-      );
-
-      const amberBrassMat = trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0xe07a16,
+          color: 0xdbeafe,
           metalness: 0.92,
-          roughness: 0.2,
-          emissive: 0x5c2b00,
-          emissiveIntensity: 0.35,
-        }),
-      );
-
-      const opticalCrystalMat = trackMat(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xe0f2fe,
-          metalness: 0.0,
-          roughness: 0.07,
-          ior: 1.66,
-          transmission: isSoftwareGl ? 0 : 0.9,
+          roughness: 0.22,
+          emissive: currentPrimary.clone(),
+          emissiveIntensity: 0.55,
           transparent: true,
-          opacity: isSoftwareGl ? 0.44 : 1.0,
-          thickness: 1.35,
-          attenuationColor: new THREE.Color(0x155eef),
-          attenuationDistance: 2.1,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.04,
+          opacity: 0.72,
         }),
       );
+      const midRing = new THREE.Mesh(midRingGeo, midRingMat);
+      midRing.rotation.set(-Math.PI / 3.4, -0.32, 0.4);
+      orbitalRig.add(midRing);
 
-      const nucleusMat = trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x155eef,
-          emissive: 0x2563eb,
-          emissiveIntensity: 1.3,
-          metalness: 0.2,
-          roughness: 0.38,
+      // Part 3: Inner warm secondary energy arc
+      const innerRingGeo = trackGeo(new THREE.TorusGeometry(2.15, 0.012, 12, 96, Math.PI * 1.45));
+      const innerRingMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          color: currentSecondary.clone(),
+          transparent: true,
+          opacity: 0.55,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
         }),
       );
+      const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
+      innerRing.rotation.set(Math.PI / 2.2, 0.5, -0.25);
+      orbitalRig.add(innerRing);
 
-      const latticeLineMat = trackMat(
+      // Part 4: Subtle tilted geometric wire icosahedron halo
+      const haloGeo = trackGeo(new THREE.IcosahedronGeometry(2.42, 0));
+      const haloEdgesGeo = trackGeo(new THREE.EdgesGeometry(haloGeo));
+      const haloMat = trackMat(
         new THREE.LineBasicMaterial({
-          color: 0x93c5fd,
+          color: currentPrimary.clone(),
           transparent: true,
-          opacity: 0.65,
+          opacity: 0.18,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
         }),
       );
+      const haloWire = new THREE.LineSegments(haloEdgesGeo, haloMat);
+      orbitalRig.add(haloWire);
 
-      const meridianLineMat = trackMat(
-        new THREE.LineBasicMaterial({
-          color: 0x3b82f6,
+      // Part 5: Soft ambient volumetric core glow sprite
+      const coreGlowMat = trackMat(
+        new THREE.SpriteMaterial({
+          map: glowTex,
+          color: currentPrimary.clone(),
           transparent: true,
-          opacity: 0.28,
+          opacity: 0.26,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
         }),
       );
+      const coreGlow = new THREE.Sprite(coreGlowMat);
+      coreGlow.scale.set(6.2, 6.2, 1);
+      orbitalRig.add(coreGlow);
 
-      // Part 1: Outer Machined Titanium Gimbal Ring
-      const outerRingGroup = new THREE.Group();
-      const outerRingGeo = trackGeo(new THREE.TorusGeometry(1.92, 0.055, 24, 96));
-      const outerRingMesh = new THREE.Mesh(outerRingGeo, brushedTitaniumMat);
-      outerRingGroup.add(outerRingMesh);
-
-      // Part 2: 8 Matte Graphite Stator Lugs mounted on Outer Ring (high roughness contrast)
-      const lugGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.2, 0.14));
-      for (let i = 0; i < 8; i++) {
-        const angle = (i / 8) * Math.PI * 2;
-        const lug = new THREE.Mesh(lugGeo, matteGraphiteMat);
-        lug.position.set(Math.cos(angle) * 1.92, Math.sin(angle) * 1.92, 0);
-        lug.rotation.z = angle + Math.PI / 2;
-        outerRingGroup.add(lug);
-      }
-      coreAssembly.add(outerRingGroup);
-
-      // Part 3: Mid Anodized Cobalt Counter-Rotating Gimbal Ring
-      const midRingGroup = new THREE.Group();
-      const midRingGeo = trackGeo(new THREE.TorusGeometry(1.52, 0.048, 20, 80));
-      const midRingMesh = new THREE.Mesh(midRingGeo, anodizedCobaltMat);
-      midRingGroup.rotation.set(Math.PI / 3.2, Math.PI / 5, 0);
-      midRingGroup.add(midRingMesh);
-
-      // Part 4: 4 Precision Titanium Mounting Pins on Mid Ring
-      const pinGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.24, 16));
-      for (let i = 0; i < 4; i++) {
-        const angle = (i / 4) * Math.PI * 2;
-        const pin = new THREE.Mesh(pinGeo, brushedTitaniumMat);
-        pin.position.set(Math.cos(angle) * 1.52, Math.sin(angle) * 1.52, 0);
-        pin.rotation.z = angle + Math.PI / 2;
-        midRingGroup.add(pin);
-      }
-      coreAssembly.add(midRingGroup);
-
-      // Part 5: Inner Warm Amber Calibration Ring
-      const innerRingGroup = new THREE.Group();
-      const innerRingGeo = trackGeo(new THREE.TorusGeometry(1.18, 0.022, 16, 72));
-      const innerRingMesh = new THREE.Mesh(innerRingGeo, amberBrassMat);
-      innerRingGroup.rotation.set(-Math.PI / 2.6, Math.PI / 4.2, 0);
-      innerRingGroup.add(innerRingMesh);
-      coreAssembly.add(innerRingGroup);
-
-      // Part 6: Central Optical Crystal Core + Precision Wire Lattice
-      const crystalGroup = new THREE.Group();
-      const crystalGeo = trackGeo(new THREE.IcosahedronGeometry(0.76, 1));
-      const crystalMesh = new THREE.Mesh(crystalGeo, opticalCrystalMat);
-      crystalGroup.add(crystalMesh);
-
-      const crystalEdgesGeo = trackGeo(new THREE.EdgesGeometry(crystalGeo));
-      const crystalEdges = new THREE.LineSegments(crystalEdgesGeo, latticeLineMat);
-      crystalEdges.scale.setScalar(1.012);
-      crystalGroup.add(crystalEdges);
-
-      // Part 7: Emissive Inner Octahedron Nucleus
-      const nucleusGeo = trackGeo(new THREE.OctahedronGeometry(0.36, 0));
-      const nucleusMesh = new THREE.Mesh(nucleusGeo, nucleusMat);
-      crystalGroup.add(nucleusMesh);
-      coreAssembly.add(crystalGroup);
-
-      // Part 8: Subtle Outer Architectural Meridian Wire Cage
-      const cageGeo = trackGeo(new THREE.OctahedronGeometry(2.38, 0));
-      const cageEdgesGeo = trackGeo(new THREE.EdgesGeometry(cageGeo));
-      const cageLines = new THREE.LineSegments(cageEdgesGeo, meridianLineMat);
-      cageLines.rotation.set(0.18, 0.42, 0);
-      coreAssembly.add(cageLines);
-
-      // Part 9: Instanced Orbital Compute Nodes (2 balanced rings, 36 total nodes)
-      const nodeCount = 36;
-      const nodeGeo = trackGeo(new THREE.OctahedronGeometry(0.048, 0));
+      // Part 6: Instanced glowing orbiting micro-nodes (44 nodes in 2 harmonic rings)
+      const nodeCount = 44;
+      const nodeGeo = trackGeo(new THREE.OctahedronGeometry(0.055, 0));
       const nodeMat = trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0xe2e8f0,
-          metalness: 0.85,
-          roughness: 0.25,
-          emissive: 0x1d4ed8,
-          emissiveIntensity: 0.35,
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
         }),
       );
-      const orbitalNodes = new THREE.InstancedMesh(nodeGeo, nodeMat, nodeCount);
-      orbitalNodes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      const dummy = new THREE.Object3D();
-      const nodeColors = [
-        new THREE.Color(0x93c5fd),
-        new THREE.Color(0xe2e8f0),
-        new THREE.Color(0xfbbf24),
-      ];
+      const orbitingNodes = new THREE.InstancedMesh(nodeGeo, nodeMat, nodeCount);
+      orbitingNodes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const colPrimary = new THREE.Color(slideStateRef.current.accentHex);
+      const colSecondary = new THREE.Color(slideStateRef.current.secondaryHex);
       for (let i = 0; i < nodeCount; i++) {
-        orbitalNodes.setColorAt(i, nodeColors[i % 9 === 0 ? 2 : i % 2 === 0 ? 0 : 1]);
+        orbitingNodes.setColorAt(i, i % 5 === 0 ? colSecondary : colPrimary);
       }
-      if (orbitalNodes.instanceColor) {
-        orbitalNodes.instanceColor.needsUpdate = true;
+      if (orbitingNodes.instanceColor) {
+        orbitingNodes.instanceColor.needsUpdate = true;
       }
+      orbitalRig.add(orbitingNodes);
 
-      const updateNodes = (time: number) => {
+      const updateNodes = (elapsed: number) => {
         for (let i = 0; i < nodeCount; i++) {
-          const isOuter = i < 22;
-          const idx = isOuter ? i : i - 22;
-          const total = isOuter ? 22 : 14;
-          const baseAngle = (idx / total) * Math.PI * 2;
-          const speed = isOuter ? 0.16 : -0.24;
-          const radius = isOuter ? 2.24 : 1.72;
-          const tilt = isOuter ? 0.42 : -0.58;
-          const angle = baseAngle + time * speed;
+          const isOuter = i < 26;
+          const idx = isOuter ? i : i - 26;
+          const total = isOuter ? 26 : 18;
+          const angle = (idx / total) * Math.PI * 2 + elapsed * (isOuter ? 0.14 : -0.2);
+          const radius = isOuter ? 3.25 + (i % 3) * 0.16 : 2.68;
+          const tilt = isOuter ? 0.45 : -0.58;
           const x = Math.cos(angle) * radius;
           const z = Math.sin(angle) * radius;
-          const y = Math.sin(angle * 2 + idx) * (isOuter ? 0.18 : 0.24);
-          dummy.position.set(x, y * Math.cos(tilt) + z * Math.sin(tilt) * 0.45, z);
-          const s = i % 9 === 0 ? 1.45 : 0.85 + Math.sin(time * 1.4 + i) * 0.15;
-          dummy.scale.setScalar(s);
-          dummy.rotation.set(time * 0.4 + i, time * 0.6, 0);
-          dummy.updateMatrix();
-          orbitalNodes.setMatrixAt(i, dummy.matrix);
+          const y = Math.sin(angle * 2 + idx) * (isOuter ? 0.25 : 0.35);
+          _dummy.position.set(x, y * Math.cos(tilt) + z * Math.sin(tilt) * 0.38, z * 0.65);
+          const s = i % 5 === 0 ? 1.4 : 0.72 + Math.sin(elapsed * 1.8 + i) * 0.18;
+          _dummy.scale.setScalar(s);
+          _dummy.rotation.set(elapsed * 0.5 + i, elapsed * 0.7, 0);
+          _dummy.updateMatrix();
+          orbitingNodes.setMatrixAt(i, _dummy.matrix);
         }
-        orbitalNodes.instanceMatrix.needsUpdate = true;
-        orbitalNodes.computeBoundingSphere();
+        orbitingNodes.instanceMatrix.needsUpdate = true;
+        orbitingNodes.computeBoundingSphere();
       };
-
       updateNodes(0);
-      coreAssembly.add(orbitalNodes);
 
-      // Subtle star/grid backdrop points far behind core for spatial depth
-      const dustCount = 120;
-      const dustPositions = new Float32Array(dustCount * 3);
+      // Part 7: Full-banner drifting glowing atmospheric star/data dust
+      const dustCount = 110;
+      const dustPos = new Float32Array(dustCount * 3);
       for (let i = 0; i < dustCount; i++) {
-        const theta = ((i * 137.5) % 360) * (Math.PI / 180);
-        const phi = Math.acos(1 - (2 * (i + 0.5)) / dustCount);
-        const r = 4.4 + (i % 7) * 0.45;
-        dustPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-        dustPositions[i * 3 + 1] = r * Math.cos(phi) * 0.72;
-        dustPositions[i * 3 + 2] = -Math.abs(r * Math.sin(phi) * Math.sin(theta)) - 0.6;
+        const seed = i * 9301 + 49297;
+        const r1 = (seed % 233280) / 233280;
+        const r2 = ((seed * 7) % 233280) / 233280;
+        const r3 = ((seed * 13) % 233280) / 233280;
+        dustPos[i * 3] = (r1 - 0.35) * 16;
+        dustPos[i * 3 + 1] = (r2 - 0.5) * 7.8;
+        dustPos[i * 3 + 2] = -3.5 + r3 * 4.5;
       }
       const dustGeo = trackGeo(new THREE.BufferGeometry());
-      dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+      dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
       const dustMat = trackMat(
         new THREE.PointsMaterial({
-          color: 0x60a5fa,
-          size: 0.04,
+          map: glowTex,
+          color: currentPrimary.clone(),
+          size: 0.24,
           transparent: true,
-          opacity: 0.45,
+          opacity: 0.62,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
           sizeAttenuation: true,
         }),
       );
-      const dustPoints = new THREE.Points(dustGeo, dustMat);
-      scene.add(dustPoints);
+      const dustField = new THREE.Points(dustGeo, dustMat);
+      scene.add(dustField);
 
-      // Interactive pointer parallax & drag state
-      let pointerTargetX = 0;
-      let pointerTargetY = 0;
-      let dragOffsetX = 0;
-      let dragOffsetY = 0;
-      let isDragging = false;
-      let lastDragX = 0;
-      let lastDragY = 0;
-      let currentTiltX = 0.28;
-      let currentTiltY = -0.35;
+      // Smooth pointer parallax listener attached to window (canvas itself is pointer-events-none)
+      let targetPointerX = 0;
+      let targetPointerY = 0;
+      let curPointerX = 0;
+      let curPointerY = 0;
 
       const onPointerMove = (e: PointerEvent) => {
-        const rect = container.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return;
-        const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-        pointerTargetY = nx * 0.36;
-        pointerTargetX = ny * 0.22;
-
-        if (isDragging) {
-          dragOffsetY += (e.clientX - lastDragX) * 0.008;
-          dragOffsetX += (e.clientY - lastDragY) * 0.006;
-          dragOffsetX = THREE.MathUtils.clamp(dragOffsetX, -0.7, 0.7);
-          lastDragX = e.clientX;
-          lastDragY = e.clientY;
-        }
+        const nx = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
+        const ny = (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1;
+        targetPointerX = nx * 0.48;
+        targetPointerY = ny * 0.28;
       };
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
 
-      const onPointerDown = (e: PointerEvent) => {
-        isDragging = true;
-        lastDragX = e.clientX;
-        lastDragY = e.clientY;
-      };
-
-      const onPointerUp = () => {
-        isDragging = false;
-      };
-
-      const onPointerLeave = () => {
-        isDragging = false;
-        pointerTargetX = 0;
-        pointerTargetY = 0;
-      };
-
-      container.addEventListener('pointermove', onPointerMove, { passive: true });
-      container.addEventListener('pointerdown', onPointerDown, { passive: true });
-      window.addEventListener('pointerup', onPointerUp, { passive: true });
-      container.addEventListener('pointerleave', onPointerLeave, { passive: true });
-
-      // ResizeObserver keeps camera & canvas crisp across bento grid breakpoints
+      // Responsive framing
       const handleResize = () => {
         const w = Math.max(mount.clientWidth, 1);
         const h = Math.max(mount.clientHeight, 1);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
+        const wide = w >= 960;
+        orbitalRig.position.x = wide ? 3.1 : 0.4;
+        orbitalRig.scale.setScalar(wide ? 1 : 0.8);
         if (prefersReducedMotion) {
           renderer.render(scene, camera);
         }
@@ -414,8 +340,9 @@ export function Hero3DScene({ className = '' }: Hero3DSceneProps) {
 
       const resizeObserver = new ResizeObserver(handleResize);
       resizeObserver.observe(mount);
+      handleResize();
 
-      // Software WebGL fence-synced pacing helper (never tight setTimeout loop)
+      // Software WebGL fence-synced pacing helper
       const gl2 = renderer.getContext() as WebGL2RenderingContext;
       const canFence = isSoftwareGl && typeof gl2.fenceSync === 'function';
       let disposed = false;
@@ -453,46 +380,53 @@ export function Hero3DScene({ className = '' }: Hero3DSceneProps) {
         poll();
       };
 
-      // Pre-compile shaders on hardware GPUs to prevent first-frame jank
       if (!isSoftwareGl) {
         renderer.compile(scene, camera);
       }
 
       const clock = new THREE.Clock();
       let elapsed = 0;
+      let currentTiltOffset = 0;
 
       const renderFrame = () => {
         if (disposed) return;
-
         const delta = Math.min(clock.getDelta(), 0.05);
         elapsed += delta;
 
-        // Smooth damped pointer parallax & drag recovery
-        const targetX = 0.24 + pointerTargetX + dragOffsetX;
-        const targetY = -0.3 + pointerTargetY + dragOffsetY + elapsed * 0.14;
-        currentTiltX = THREE.MathUtils.damp(currentTiltX, targetX, 4.5, delta);
-        currentTiltY = THREE.MathUtils.damp(currentTiltY, targetY, 4.5, delta);
-        coreAssembly.rotation.x = currentTiltX;
-        coreAssembly.rotation.y = currentTiltY;
+        // Smoothly damp accent colors to match active hero slide
+        _targetPrimary.set(slideStateRef.current.accentHex);
+        _targetSecondary.set(slideStateRef.current.secondaryHex);
+        const lerpAlpha = 1 - Math.exp(-3.2 * delta);
+        currentPrimary.lerp(_targetPrimary, lerpAlpha);
+        currentSecondary.lerp(_targetSecondary, lerpAlpha);
 
-        // Independent precision gimbal rotations
-        outerRingGroup.rotation.z = elapsed * 0.12;
-        midRingGroup.rotation.x = Math.PI / 3.2 + elapsed * 0.22;
-        midRingGroup.rotation.y = Math.PI / 5 - elapsed * 0.16;
-        innerRingGroup.rotation.y = elapsed * 0.34;
-        innerRingGroup.rotation.z = Math.sin(elapsed * 0.5) * 0.25;
-        crystalGroup.rotation.y = -elapsed * 0.28;
-        crystalGroup.rotation.x = Math.sin(elapsed * 0.42) * 0.16;
-        nucleusMesh.rotation.y = elapsed * 0.72;
-        nucleusMesh.rotation.z = elapsed * 0.4;
-        cageLines.rotation.y = -elapsed * 0.06;
+        outerRingMat.color.copy(currentPrimary);
+        midRingMat.emissive.copy(currentPrimary);
+        innerRingMat.color.copy(currentSecondary);
+        haloMat.color.copy(currentPrimary);
+        coreGlowMat.color.copy(currentPrimary);
+        dustMat.color.copy(currentPrimary);
 
-        // Gentle vertical breathing motion
-        coreAssembly.position.y = Math.sin(elapsed * 0.9) * 0.07;
+        // Smooth pointer parallax + slide-driven tilt choreography
+        curPointerX = THREE.MathUtils.damp(curPointerX, targetPointerX, 4, delta);
+        curPointerY = THREE.MathUtils.damp(curPointerY, targetPointerY, 4, delta);
+        const targetTilt = slideStateRef.current.index * 0.24;
+        currentTiltOffset = THREE.MathUtils.damp(currentTiltOffset, targetTilt, 3, delta);
 
-        // Update orbital nodes & subtle backdrop rotation
+        orbitalRig.rotation.y = curPointerX * 0.45 + currentTiltOffset + elapsed * 0.08;
+        orbitalRig.rotation.x = curPointerY * 0.35 + Math.sin(elapsed * 0.45) * 0.06;
+
+        outerRing.rotation.z = elapsed * 0.12;
+        midRing.rotation.x = -Math.PI / 3.4 + elapsed * 0.18;
+        innerRing.rotation.z = -elapsed * 0.26;
+        haloWire.rotation.y = -elapsed * 0.09;
+        haloWire.rotation.x = elapsed * 0.05;
+
+        dustField.position.x = -curPointerX * 0.65;
+        dustField.position.y = curPointerY * 0.42;
+        dustField.rotation.y = elapsed * 0.015;
+
         updateNodes(elapsed);
-        dustPoints.rotation.y = elapsed * 0.02;
 
         renderer.render(scene, camera);
 
@@ -504,7 +438,6 @@ export function Hero3DScene({ className = '' }: Hero3DSceneProps) {
       };
 
       if (prefersReducedMotion) {
-        updateNodes(0);
         renderer.render(scene, camera);
       } else {
         renderFrame();
@@ -515,13 +448,11 @@ export function Hero3DScene({ className = '' }: Hero3DSceneProps) {
         cancelAnimationFrame(rafId);
         window.clearTimeout(timerId);
         resizeObserver.disconnect();
-        container.removeEventListener('pointermove', onPointerMove);
-        container.removeEventListener('pointerdown', onPointerDown);
-        window.removeEventListener('pointerup', onPointerUp);
-        container.removeEventListener('pointerleave', onPointerLeave);
+        window.removeEventListener('pointermove', onPointerMove);
 
         geometries.forEach((g) => g.dispose());
         materials.forEach((m) => m.dispose());
+        textures.forEach((t) => t.dispose());
         envRenderTarget.dispose();
         renderer.dispose();
         if (renderer.domElement.parentNode === mount) {
@@ -529,34 +460,15 @@ export function Hero3DScene({ className = '' }: Hero3DSceneProps) {
         }
       };
     } catch {
-      setFallback(true);
+      // Gracefully skip 3D overlay if WebGL is unavailable; CGI background renders cleanly
     }
   }, []);
 
   return (
     <div
-      ref={containerRef}
-      className={`relative h-full w-full overflow-hidden bg-navy-950 select-none ${
-        fallback ? '' : 'cursor-grab active:cursor-grabbing'
-      } ${className}`}
-    >
-      {/* Isolated WebGL mount container: zero sibling overlays inside this ref */}
-      <div ref={mountRef} className="absolute inset-0 h-full w-full" />
-
-      {/* Graceful non-WebGL architectural fallback */}
-      {fallback && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(circle_at_50%_45%,rgba(21,94,239,0.28),rgba(6,18,36,1)_72%)]"
-        >
-          <div className="relative flex h-48 w-48 items-center justify-center">
-            <div className="absolute inset-0 rounded-full border border-blue-400/35" />
-            <div className="absolute inset-5 rounded-full border border-cobalt-600/60" />
-            <div className="absolute inset-11 rotate-45 rounded-xl border border-amber-accent/65 bg-cobalt-600/20" />
-            <div className="h-12 w-12 rotate-45 rounded-md bg-cobalt-600 shadow-[0_0_40px_rgba(21,94,239,0.65)]" />
-          </div>
-        </div>
-      )}
-    </div>
+      ref={mountRef}
+      aria-hidden="true"
+      className={`pointer-events-none select-none ${className}`}
+    />
   );
 }
